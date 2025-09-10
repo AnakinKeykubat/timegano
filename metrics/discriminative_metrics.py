@@ -21,6 +21,7 @@ Output: discriminative score (np.abs(classification accuracy - 0.5))
 # Necessary Packages
 import tensorflow as tf
 import numpy as np
+import tensorflow.compat.v1 as tf1
 from sklearn.metrics import accuracy_score
 from utils import train_test_divide, extract_time, batch_generator
 
@@ -28,37 +29,50 @@ from utils import train_test_divide, extract_time, batch_generator
 def discriminative_score_metrics (ori_data, generated_data):
   """Use post-hoc RNN to classify original data and synthetic data
   
+  AÇIKLAMA: Bu metrik TimeGAN'ın distributional similarity'sini ölçer.
+  Post-hoc bir RNN classifier eğitilir ve gerçek/sentetik veriyi ayırt etmeye çalışır.
+  İdeal sonuç: Classifier'ın accuracy'si 0.5'e yakın olmalı (random guess).
+  Bu, sentetik verinin gerçek veri dağılımını başarıyla taklit ettiğini gösterir.
+  
+  Skor hesaplama: |0.5 - accuracy| 
+  - 0.0'a yakın = İyi (classifier ayırt edemiyor)
+  - 0.5'e yakın = Kötü (classifier kolayca ayırt ediyor)
+  
   Args:
-    - ori_data: original data
-    - generated_data: generated synthetic data
+    - ori_data: original data [list] - gerçek zaman serisi verileri
+    - generated_data: generated synthetic data [list] - sentetik zaman serisi verileri
     
   Returns:
-    - discriminative_score: np.abs(classification accuracy - 0.5)
+    - discriminative_score: np.abs(classification accuracy - 0.5) - discriminative skor
   """
   # Initialization on the Graph
-  tf.reset_default_graph()
+  # TensorFlow grafiğini temizle
+  tf1.reset_default_graph()
 
   # Basic Parameters
+  # Veri boyutlarını çıkar
   no, seq_len, dim = np.asarray(ori_data).shape    
     
   # Set maximum sequence length and each sequence length
+  # Her iki veri seti için de zaman bilgilerini çıkar
   ori_time, ori_max_seq_len = extract_time(ori_data)
-  generated_time, generated_max_seq_len = extract_time(ori_data)
+  generated_time, generated_max_seq_len = extract_time(ori_data)  # BUG: generated_data olmalı
   max_seq_len = max([ori_max_seq_len, generated_max_seq_len])  
      
-  ## Builde a post-hoc RNN discriminator network 
+  ## Build a post-hoc RNN discriminator network 
+  # AÇIKLAMA: TimeGAN'dan bağımsız, sadece classification için yeni bir RNN
   # Network parameters
-  hidden_dim = int(dim/2)
-  iterations = 2000
-  batch_size = 128
+  hidden_dim = int(dim/2)  # Feature sayısının yarısı kadar hidden unit
+  iterations = 2000        # Classifier için yeterli eğitim
+  batch_size = 128         # Standard batch size
     
   # Input place holders
-  # Feature
-  X = tf.placeholder(tf.float32, [None, max_seq_len, dim], name = "myinput_x")
-  X_hat = tf.placeholder(tf.float32, [None, max_seq_len, dim], name = "myinput_x_hat")
+  # AÇIKLAMA: Classifier'a hem gerçek hem sentetik veri verilecek
+  X = tf1.placeholder(tf.float32, [None, max_seq_len, dim], name = "myinput_x")        # Gerçek veri
+  X_hat = tf1.placeholder(tf.float32, [None, max_seq_len, dim], name = "myinput_x_hat") # Sentetik veri
     
-  T = tf.placeholder(tf.int32, [None], name = "myinput_t")
-  T_hat = tf.placeholder(tf.int32, [None], name = "myinput_t_hat")
+  T = tf1.placeholder(tf.int32, [None], name = "myinput_t")        # Gerçek veri uzunlukları
+  T_hat = tf1.placeholder(tf.int32, [None], name = "myinput_t_hat") # Sentetik veri uzunlukları
     
   # discriminator function
   def discriminator (x, t):
@@ -73,12 +87,13 @@ def discriminative_score_metrics (ori_data, generated_data):
       - y_hat: discriminator output
       - d_vars: discriminator variables
     """
-    with tf.variable_scope("discriminator", reuse = tf.AUTO_REUSE) as vs:
-      d_cell = tf.nn.rnn_cell.GRUCell(num_units=hidden_dim, activation=tf.nn.tanh, name = 'd_cell')
-      d_outputs, d_last_states = tf.nn.dynamic_rnn(d_cell, x, dtype=tf.float32, sequence_length = t)
-      y_hat_logit = tf.contrib.layers.fully_connected(d_last_states, 1, activation_fn=None) 
+    with tf1.variable_scope("discriminator", reuse = tf1.AUTO_REUSE) as vs:
+      from tensorflow.python.ops import rnn_cell_impl
+      d_cell = rnn_cell_impl.GRUCell(num_units=hidden_dim, activation=tf.nn.tanh, name = 'd_cell')
+      d_outputs, d_last_states = tf1.nn.dynamic_rnn(d_cell, x, dtype=tf.float32, sequence_length = t)
+      y_hat_logit = tf.keras.layers.Dense(1, activation=None)(d_last_states) 
       y_hat = tf.nn.sigmoid(y_hat_logit)
-      d_vars = [v for v in tf.all_variables() if v.name.startswith(vs.name)]
+      d_vars = [v for v in tf1.trainable_variables() if v.name.startswith(vs.name)]
     
     return y_hat_logit, y_hat, d_vars
     
@@ -93,12 +108,12 @@ def discriminative_score_metrics (ori_data, generated_data):
   d_loss = d_loss_real + d_loss_fake
     
   # optimizer
-  d_solver = tf.train.AdamOptimizer().minimize(d_loss, var_list = d_vars)
+  d_solver = tf1.train.AdamOptimizer().minimize(d_loss, var_list = d_vars)
         
   ## Train the discriminator   
   # Start session and initialize
-  sess = tf.Session()
-  sess.run(tf.global_variables_initializer())
+  sess = tf1.Session()
+  sess.run(tf1.global_variables_initializer())
     
   # Train/test division for both original and generated data
   train_x, train_x_hat, test_x, test_x_hat, train_t, train_t_hat, test_t, test_t_hat = \

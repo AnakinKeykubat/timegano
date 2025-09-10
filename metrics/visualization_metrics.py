@@ -26,10 +26,19 @@ import numpy as np
 def visualization (ori_data, generated_data, analysis):
   """Using PCA or tSNE for generated and original data visualization.
   
+  AÇIKLAMA: Bu fonksiyon gerçek ve sentetik verinin dağılımını görsel olarak karşılaştırır.
+  İki dimensionality reduction tekniği desteklenir:
+  
+  - PCA: Linear projection, varyansı maksimize eder
+  - t-SNE: Non-linear projection, local structure'ı korur
+  
+  İdeal sonuç: Gerçek ve sentetik veri noktalarının scatter plot'ta 
+  birbiri içine geçmiş olması (aynı dağılımdan geliyormuş gibi).
+  
   Args:
-    - ori_data: original data
-    - generated_data: generated synthetic data
-    - analysis: tsne or pca
+    - ori_data: original data [list] - gerçek zaman serisi verileri
+    - generated_data: generated synthetic data [list] - sentetik zaman serisi verileri  
+    - analysis: tsne or pca - hangi tekniği kullanacağı
   """  
   # Analysis sample size (for faster computation)
   anal_sample_no = min([1000, len(ori_data)])
